@@ -471,6 +471,44 @@ def test_broken_chain_between_signed_entries_is_rejected(signer):
         )
 
 
+def test_verify_history_rejects_reordered_signed_entries(signer):
+    value = reach(AxiomStatus.DEMOTED, signer)
+    verify_history(value, VERIFIER)
+
+    value.axiom_history.reverse()
+
+    with pytest.raises(IllegalAxiomTransition, match="sequence 1, expected 0"):
+        verify_history(value, VERIFIER)
+
+
+def test_verify_history_rejects_divergent_final_status(signer):
+    value = reach(AxiomStatus.DEMOTED, signer)
+    value.axiom_status = AxiomStatus.PROMOTED
+
+    with pytest.raises(IllegalAxiomTransition, match="axiom_history end state demoted"):
+        verify_history(value, VERIFIER)
+
+
+def test_verify_history_rejects_mismatched_predecessor(signer):
+    value = reach(AxiomStatus.PROMOTED, signer)
+    value.axiom_history.append(signed(value, "demoted", "superseded", signer))
+    value.axiom_status = AxiomStatus.SUPERSEDED
+
+    with pytest.raises(
+        IllegalAxiomTransition, match="starts from demoted, expected promoted"
+    ):
+        verify_history(value, VERIFIER)
+
+
+def test_verify_history_rejects_equal_signed_timestamps(signer):
+    value = reach(AxiomStatus.PROMOTED, signer)
+    value.axiom_history.append(signed(value, "promoted", "demoted", signer, at=AT))
+    value.axiom_status = AxiomStatus.DEMOTED
+
+    with pytest.raises(IllegalAxiomTransition, match="not strictly later"):
+        verify_history(value, VERIFIER)
+
+
 def test_verify_history_detects_tampering_and_gates_migrate(signer):
     value = reach(AxiomStatus.DEMOTED, signer)
     verify_history(value, VERIFIER)
@@ -501,6 +539,20 @@ def test_verify_history_detects_tampering_and_gates_migrate(signer):
     with pytest.raises(AxiomSignatureError, match="unverified legacy status"):
         verify_history(after, VERIFIER)
     verify_history(after, VERIFIER, allow_legacy_migrate=True)
+
+    late_migrate = legacy.axiom_history[0].model_copy(
+        update={
+            "sequence": 2,
+            "from_status": AxiomStatus.DEMOTED,
+            "to_status": AxiomStatus.SUPERSEDED,
+        }
+    )
+    after.axiom_history.append(late_migrate)
+    after.axiom_status = AxiomStatus.SUPERSEDED
+    with pytest.raises(
+        IllegalAxiomTransition, match="only the first axiom_history entry"
+    ):
+        verify_history(after, VERIFIER, allow_legacy_migrate=True)
 
 
 def test_base58btc_known_vectors_and_round_trip():
