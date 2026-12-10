@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from copy import deepcopy
 from typing import Any, TypeGuard
 
@@ -125,20 +125,41 @@ def register_migration(version_from: int, version_to: int):
     return decorator
 
 
+def _legacy_proposition_types(
+    data: dict[str, Any],
+) -> Iterator[tuple[dict[str, Any], str | None]]:
+    propositions = data.get("propositions")
+    if isinstance(propositions, list):
+        records = propositions
+        is_document = True
+    else:
+        records = [data]
+        is_document = False
+    for index, proposition in enumerate(records):
+        if not isinstance(proposition, dict):
+            continue
+        stored_type = proposition.get("proposition_type")
+        if stored_type is not None and not isinstance(stored_type, str):
+            field = "proposition_type"
+            if is_document:
+                field = f"propositions[{index}].{field}"
+            raise ValueError(f"{field} must be a string")
+        yield proposition, stored_type
+
+
 @register_migration(1, 2)
 def _migrate_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
     """Apply cycle-1 taxonomy decisions and advance proposition stamps."""
 
-    def migrate_proposition(proposition: dict[str, Any]) -> None:
-        type_rewrites = {
-            "dissenting judicial proposition": "judicial proposition of law",
-            "hypothetical party claim": "hypothetical illustration",
-        }
-        stored_type = proposition.get("proposition_type")
+    type_rewrites = {
+        "dissenting judicial proposition": "judicial proposition of law",
+        "hypothetical party claim": "hypothetical illustration",
+    }
+    for proposition, stored_type in _legacy_proposition_types(data):
         proposition_type = (
             type_rewrites.get(stored_type, stored_type)
-            if isinstance(stored_type, str)
-            else stored_type
+            if stored_type is not None
+            else None
         )
         proposition["proposition_type"] = proposition_type
         if proposition_type in _V2_WORKING_TAXONOMY:
@@ -146,14 +167,6 @@ def _migrate_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
         elif proposition_type == "definitional proposition":
             proposition["is_new_type"] = True
         proposition["schema_version"] = 2
-
-    propositions = data.get("propositions")
-    if isinstance(propositions, list):
-        for proposition in propositions:
-            if isinstance(proposition, dict):
-                migrate_proposition(proposition)
-    else:
-        migrate_proposition(data)
 
     data["schema_version"] = 2
     return data
@@ -163,31 +176,19 @@ def _migrate_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
 def _migrate_v2_to_v3(data: dict[str, Any]) -> dict[str, Any]:
     """Align the four matched proposition types to canonical FOLIO metadata."""
 
-    def migrate_proposition(proposition: dict[str, Any]) -> None:
-        type_rewrites = {
-            "party proposition of law": "Legal Proposition",
-            "party proposition of fact": "Factual Statement",
-            "judicial proposition of law": "Judicial Legal Conclusion",
-            "judicial proposition of fact": "Judicial Finding of Fact",
-        }
-        stored_type = proposition.get("proposition_type")
-        proposition_type = (
-            type_rewrites.get(stored_type, stored_type)
-            if isinstance(stored_type, str)
-            else stored_type
-        )
-        proposition["proposition_type"] = proposition_type
-        if stored_type in type_rewrites:
+    type_rewrites = {
+        "party proposition of law": "Legal Proposition",
+        "party proposition of fact": "Factual Statement",
+        "judicial proposition of law": "Judicial Legal Conclusion",
+        "judicial proposition of fact": "Judicial Finding of Fact",
+    }
+    for proposition, stored_type in _legacy_proposition_types(data):
+        if stored_type is not None and stored_type in type_rewrites:
+            proposition["proposition_type"] = type_rewrites[stored_type]
             proposition["is_new_type"] = False
+        else:
+            proposition["proposition_type"] = stored_type
         proposition["schema_version"] = 3
-
-    propositions = data.get("propositions")
-    if isinstance(propositions, list):
-        for proposition in propositions:
-            if isinstance(proposition, dict):
-                migrate_proposition(proposition)
-    else:
-        migrate_proposition(data)
 
     data["schema_version"] = 3
     return data
@@ -245,7 +246,8 @@ def migrate_record(
 ) -> dict[str, Any]:
     """Return a migrated copy of a stored interchange record.
 
-    Raise ``ValueError`` if the target or a supplied schema stamp is invalid.
+    Raise ``ValueError`` if a schema version is invalid or a taxonomy migration
+    encounters a ``proposition_type`` other than a string or null.
     """
 
     migrated = deepcopy(data)
