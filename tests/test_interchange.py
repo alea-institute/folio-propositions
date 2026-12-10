@@ -160,11 +160,6 @@ def test_document_shaped_v1_record_migrates_to_v4_and_is_idempotent():
     assert migrate_record(migrated) == migrated
 
 
-def test_migrate_record_preserves_value_error_for_invalid_version_type():
-    with pytest.raises(ValueError, match="schema_version must be an integer"):
-        migrate_record({"schema_version": "2"})
-
-
 def test_migrate_record_rejects_mixed_parent_and_proposition_versions():
     stored = {
         "document_id": "partial-v3",
@@ -452,10 +447,10 @@ def test_v3_to_v4_migration_preserves_existing_history_and_numbers_it():
     )
 
 
-def current_record():
+def current_record(version=4):
     return {
-        "schema_version": 4,
-        "propositions": [{"schema_version": 4, "axiom_history": []}],
+        "schema_version": version,
+        "propositions": [{"schema_version": version, "axiom_history": []}],
         "document_metadata": {"labels": ["original"]},
     }
 
@@ -468,13 +463,20 @@ def test_migration_rejects_downgrade_without_mutating_nested_input():
     assert stored == before
 
 
-def test_migration_noop_returns_independently_mutable_nested_data():
-    stored = current_record()
-    migrated = migrate_record(stored)
-    assert migrated == stored
+@pytest.mark.parametrize(
+    ("version", "target_version"),
+    [(1, 1), (2, 2), (3, 3), (4, 4), (1, 4), (2, 4), (3, 4)],
+)
+def test_migration_returns_independently_mutable_nested_data(version, target_version):
+    stored = current_record(version)
+    migrated = migrate_record(stored, target_version=target_version)
+    assert migrated["schema_version"] == target_version
+    assert migrated["propositions"][0]["schema_version"] == target_version
+    if version == target_version:
+        assert migrated == stored
     migrated["document_metadata"]["labels"].append("copy")
     migrated["propositions"][0]["axiom_history"].append({"reason": "copy"})
-    assert stored == current_record()
+    assert stored == current_record(version)
 
 
 def test_missing_migration_step_preserves_input(monkeypatch):
@@ -516,16 +518,74 @@ def test_consecutive_registration_returns_and_dispatches_callback_once(monkeypat
     assert stored == before
 
 
-@pytest.mark.parametrize("stored", [{}, {"schema_version": None}, {"schema_version": 3.0}])
-def test_missing_null_and_noninteger_record_versions_are_rejected(stored):
+@pytest.fixture
+def migration_must_not_run(monkeypatch):
+    def fail(_data):
+        pytest.fail("migration ran with an invalid version stamp")
+
+    for versions in MIGRATIONS:
+        monkeypatch.setitem(MIGRATIONS, versions, fail)
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        {},
+        {"schema_version": None},
+        {"schema_version": "2"},
+        {"schema_version": True},
+        {"schema_version": False},
+        {"schema_version": 3.0},
+        {"schema_version": 3.5},
+        {"schema_version": 0},
+        {"schema_version": -1},
+    ],
+)
+def test_invalid_record_version_is_rejected_before_migration(
+    stored, migration_must_not_run
+):
     with pytest.raises(ValueError, match="record schema_version must be an integer"):
         migrate_record(stored)
 
 
-def test_historical_migration_fills_missing_child_version():
+@pytest.mark.parametrize(
+    "target_version", [True, False, 1.0, 4.0, 3.5, "4", None, 0, -1]
+)
+def test_invalid_target_version_is_rejected_before_migration(
+    target_version, migration_must_not_run
+):
+    with pytest.raises(ValueError, match="target_version"):
+        migrate_record(current_record(1), target_version=target_version)
+
+
+@pytest.mark.parametrize(
+    ("record_version", "child_version"),
+    [
+        (1, True),
+        (1, False),
+        (3, 3.0),
+        (3, 3.5),
+        (3, "3"),
+        (3, None),
+        (3, 0),
+        (3, -1),
+        (4, 4.0),
+    ],
+)
+def test_invalid_child_version_is_rejected_before_migration(
+    record_version, child_version, migration_must_not_run
+):
+    stored = current_record(record_version)
+    stored["propositions"][0]["schema_version"] = child_version
+    with pytest.raises(ValueError, match="proposition schema_version"):
+        migrate_record(stored)
+
+
+@pytest.mark.parametrize("version", [1, 2, 3])
+def test_historical_migration_fills_missing_child_version(version):
     child = legacy_proposition("Legal Proposition", False)
     del child["schema_version"]
-    stored = {"schema_version": 3, "propositions": [child]}
+    stored = {"schema_version": version, "propositions": [child]}
     migrated = migrate_record(stored)
     assert migrated["schema_version"] == 4
     assert migrated["propositions"][0]["schema_version"] == 4

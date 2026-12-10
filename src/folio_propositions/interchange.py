@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from copy import deepcopy
-from typing import Any
+from typing import Any, TypeGuard
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -236,16 +236,24 @@ def _migrate_v3_to_v4(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def _is_positive_schema_version(value: object) -> TypeGuard[int]:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
 def migrate_record(
     data: dict[str, Any], target_version: int = SCHEMA_VERSION
 ) -> dict[str, Any]:
-    """Return a migrated copy of a stored interchange record."""
+    """Return a migrated copy of a stored interchange record.
+
+    Raise ``ValueError`` if the target or a supplied schema stamp is invalid.
+    """
 
     migrated = deepcopy(data)
     current_version = migrated.get("schema_version")
-    if not isinstance(current_version, int):
-        # Preserve the v0.2 public error contract for migration callers.
-        raise ValueError("record schema_version must be an integer")  # noqa: TRY004
+    if not _is_positive_schema_version(current_version):
+        raise ValueError("record schema_version must be an integer greater than zero")
+    if not _is_positive_schema_version(target_version):
+        raise ValueError("target_version must be an integer greater than zero")
     if target_version < current_version:
         raise ValueError("schema downgrades are not supported")
     _check_proposition_versions(migrated, current_version)
@@ -266,7 +274,7 @@ def migrate_record(
 def _check_proposition_versions(
     data: dict[str, Any], version: int, *, require: bool = False
 ) -> None:
-    """Reject nested propositions stamped with a different schema version.
+    """Require explicit nested stamps to be positive integers matching the record.
 
     Before migrating, an absent proposition stamp is tolerated (each step
     writes one); after migrating, every nested proposition must carry it.
@@ -280,7 +288,8 @@ def _check_proposition_versions(
             continue
         if not require and "schema_version" not in proposition:
             continue
-        if proposition.get("schema_version") != version:
+        stamp = proposition.get("schema_version")
+        if not _is_positive_schema_version(stamp) or stamp != version:
             raise ValueError(
                 "proposition schema_version must match the record schema_version"
             )
