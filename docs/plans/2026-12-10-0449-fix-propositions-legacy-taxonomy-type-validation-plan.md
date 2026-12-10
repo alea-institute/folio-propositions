@@ -40,9 +40,9 @@ The change applies to the v1-to-v2 and v2-to-v3 taxonomy steps. Envelope shape a
 - KTD1. Share historical type validation and record traversal across the two taxonomy steps. Report a zero-based field path such as `propositions[1].proposition_type` for nested records, even when an ID is absent.
 - KTD2. Keep validation within the migration step so existing stamp checks still run first. Rely on the existing deep copy for R3.
 
-### Assumptions
+### Historical Compatibility
 
-The historical type is a required string, consistent with the proposition model. A missing field, explicit null, or other non-string value receives the same error as an array or object.
+Sparse historical records can migrate with a missing type. Preserve the existing null placeholder for missing and explicit null values. Other non-string values receive the field error in R1.
 
 ## Implementation Units
 

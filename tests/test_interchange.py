@@ -143,6 +143,69 @@ def test_v2_to_v3_preserves_custom_type_that_collides_with_new_taxonomy():
     assert migrated["is_new_type"] is True
 
 
+@pytest.mark.parametrize("version", [1, 2])
+@pytest.mark.parametrize(
+    "type_field",
+    [
+        pytest.param({"proposition_type": []}, id="array"),
+        pytest.param({"proposition_type": {"label": "invalid"}}, id="object"),
+        pytest.param({"proposition_type": 1}, id="number"),
+    ],
+)
+def test_taxonomy_migration_rejects_malformed_bare_type(version, type_field):
+    stored = {"schema_version": version, **type_field}
+
+    with pytest.raises(ValueError, match=r"^proposition_type must be a string$"):
+        migrate_record(stored, target_version=version + 1)
+
+
+@pytest.mark.parametrize("version", [1, 2])
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        pytest.param({"id": "p-invalid", "proposition_type": []}, id="with-id"),
+        pytest.param({"proposition_type": {"label": "invalid"}}, id="without-id"),
+    ],
+)
+def test_taxonomy_migration_reports_nested_type_without_mutating_input(version, invalid):
+    valid = legacy_proposition("party proposition of law")
+    valid["schema_version"] = version
+    stored = {
+        "document_id": "doc-legacy",
+        "schema_version": version,
+        "propositions": [valid, invalid],
+    }
+    original = deepcopy(stored)
+
+    with pytest.raises(
+        ValueError, match=r"^propositions\[1\]\.proposition_type must be a string$"
+    ):
+        migrate_record(stored, target_version=version + 1)
+
+    assert stored == original
+
+
+@pytest.mark.parametrize("version", [1, 2])
+def test_taxonomy_migration_preserves_unfamiliar_type(version):
+    stored = legacy_proposition("local taxonomy label")
+    stored["schema_version"] = version
+
+    migrated = migrate_record(stored, target_version=version + 1)
+
+    assert migrated["proposition_type"] == "local taxonomy label"
+    assert migrated["is_new_type"] is True
+
+
+@pytest.mark.parametrize("version", [1, 2])
+def test_taxonomy_migration_preserves_explicit_null_type(version):
+    stored = {"schema_version": version, "proposition_type": None}
+
+    migrated = migrate_record(stored)
+
+    assert migrated["proposition_type"] is None
+    assert migrated["schema_version"] == SCHEMA_VERSION
+
+
 def test_document_shaped_v1_record_migrates_to_v4_and_is_idempotent():
     stored = {
         "document_id": "doc-v1",
