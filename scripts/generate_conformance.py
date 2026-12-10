@@ -409,7 +409,10 @@ def build_identity_vectors() -> dict[str, Any]:
             "content_iri_hex_len": CONTENT_IRI_HEX_LEN,
             "document_uri_prefix": DOCUMENT_URI_PREFIX,
             "steps": [
-                "source_uri must be non-empty (checked before normalization).",
+                (
+                    "source_uri must be non-empty and must contain at least one "
+                    "character for which Python str.isspace() is false."
+                ),
                 (
                     "normalized_span: replace CRLF with LF, then lone CR with LF; "
                     "apply Unicode NFC; strip leading and trailing characters for "
@@ -423,7 +426,8 @@ def build_identity_vectors() -> dict[str, Any]:
                     "the netloc; NFC the path then percent-encode it with "
                     "urllib.parse.quote(safe='/%:@'), uppercase hex, UTF-8; drop "
                     "trailing slashes unless the path is exactly '/'; NFC the query "
-                    "and fragment; reassemble with urlunsplit."
+                    "and fragment; reassemble with urlunsplit. The result must "
+                    "be non-empty."
                 ),
                 "payload = UTF-8(normalized_source_uri + '\\n' + normalized_span).",
                 "provenance_hash = lowercase hex SHA-256(payload).",

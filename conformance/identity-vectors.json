@@ -9,9 +9,9 @@
     "content_iri_hex_len": 32,
     "document_uri_prefix": "urn:sha256:",
     "steps": [
-      "source_uri must be non-empty (checked before normalization).",
+      "source_uri must be non-empty and must contain at least one character for which Python str.isspace() is false.",
       "normalized_span: replace CRLF with LF, then lone CR with LF; apply Unicode NFC; strip leading and trailing characters for which Python str.isspace() is true (Unicode White_Space plus U+001C-U+001F). The result must be non-empty.",
-      "normalized_source_uri: split with Python urllib.parse.urlsplit (which first strips leading C0 controls and spaces and removes every tab, CR and LF); lowercase the scheme; NFC then lowercase the netloc; NFC the path then percent-encode it with urllib.parse.quote(safe='/%:@'), uppercase hex, UTF-8; drop trailing slashes unless the path is exactly '/'; NFC the query and fragment; reassemble with urlunsplit.",
+      "normalized_source_uri: split with Python urllib.parse.urlsplit (which first strips leading C0 controls and spaces and removes every tab, CR and LF); lowercase the scheme; NFC then lowercase the netloc; NFC the path then percent-encode it with urllib.parse.quote(safe='/%:@'), uppercase hex, UTF-8; drop trailing slashes unless the path is exactly '/'; NFC the query and fragment; reassemble with urlunsplit. The result must be non-empty.",
       "payload = UTF-8(normalized_source_uri + '\\n' + normalized_span).",
       "provenance_hash = lowercase hex SHA-256(payload).",
       "iri = content_iri_prefix + provenance_hash[:content_iri_hex_len].",

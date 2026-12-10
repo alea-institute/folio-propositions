@@ -60,16 +60,19 @@ def normalize_span(span: str) -> str:
 def content_identity(source_uri: str, span: str) -> ContentIdentity:
     """Return the content identity for one span of one source.
 
-    Raises ``ValueError`` when ``source_uri`` is empty or ``span`` normalizes
-    to the empty string.
+    Raises ``ValueError`` when ``source_uri`` is empty, contains only
+    whitespace, or normalizes to the empty string, or when ``span``
+    normalizes to the empty string.
     """
 
-    if not source_uri:
+    if not source_uri or source_uri.isspace():
         raise ValueError("source_uri must be a non-empty string")
     span_n = normalize_span(span)
     if not span_n:
         raise ValueError("span must not normalize to an empty string")
     uri_n = normalize_source_uri(source_uri)
+    if not uri_n:
+        raise ValueError("source_uri must be a non-empty string")
     payload = (uri_n + "\n" + span_n).encode("utf-8")
     hash_hex = hashlib.sha256(payload).hexdigest()
     return ContentIdentity(

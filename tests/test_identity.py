@@ -158,6 +158,9 @@ def test_identity_is_per_source_and_span():
     ("source_uri", "span"),
     [
         ("", "span"),
+        pytest.param(" \r\n\t ", "span", id="ascii-whitespace-source"),
+        pytest.param("\u00a0\u2003", "span", id="unicode-whitespace-source"),
+        pytest.param("?#", "span", id="empty-normalized-source"),
         ("https://example.com/doc", ""),
         ("https://example.com/doc", " \r\n\t "),
     ],
