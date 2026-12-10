@@ -254,6 +254,32 @@ def test_tampered_reason_fails_signature(signer):
         apply_transition(value, tampered, VERIFIER)
 
 
+@pytest.mark.parametrize("field", ["reason", "signature"])
+def test_apply_transition_isolates_history_from_caller_mutations(signer, field):
+    promoted = reach(AxiomStatus.PROMOTED, signer)
+    override = signed(
+        promoted,
+        "promoted",
+        "demoted",
+        signer,
+        action=AxiomAction.OVERRIDE,
+        reason="the review found an exception",
+    )
+    caller_entries = [*promoted.axiom_history, override]
+    expected = [entry.model_dump(mode="json") for entry in caller_entries]
+    result = apply_transition(promoted, override, VERIFIER)
+
+    for entry in caller_entries:
+        if field == "reason":
+            entry.reason = "edited by caller"
+        else:
+            assert entry.signature is not None
+            entry.signature.value = "edited by caller"
+
+    assert result.model_dump(mode="json")["axiom_history"] == expected
+    verify_history(result, VERIFIER)
+
+
 def test_signature_binds_proposition_id_and_content_iri(signer):
     value = proposition()
     transition = signed(value, "proposition", "promoted", signer)

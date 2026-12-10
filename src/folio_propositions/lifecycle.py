@@ -282,6 +282,8 @@ def apply_transition(
 ) -> Proposition:
     """Return a new proposition with ``transition`` appended and applied.
 
+    Its history entries and signatures are independent copies of the inputs.
+
     Raises :class:`IllegalAxiomTransition` when the transition does not start
     from the proposition's current status, uses ``migrate``, is not in
     :data:`AXIOM_TRANSITION_ACTIONS`, lacks the ``reason`` a ``reject`` or
@@ -321,7 +323,10 @@ def apply_transition(
     _verify_entry(proposition.id, proposition.content_iri, transition, verifier)
     return proposition.model_copy(
         update={
-            "axiom_history": [*proposition.axiom_history, transition],
+            "axiom_history": [
+                entry.model_copy(deep=True)
+                for entry in (*proposition.axiom_history, transition)
+            ],
             "axiom_status": transition.to_status,
         }
     )
