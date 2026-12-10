@@ -8,7 +8,6 @@ actually used, so the core library depends only on pydantic.
 from __future__ import annotations
 
 import base64
-import binascii
 from typing import TYPE_CHECKING
 
 from .lifecycle import (
@@ -29,6 +28,7 @@ _DID_KEY_PREFIX = "did:key:z"
 # rejected before decoding so hostile input cannot force big-integer work.
 MAX_MULTIBASE_LENGTH = 128
 _MAX_SIGNATURE_LENGTH = 128
+_ED25519_SIGNATURE_BYTES = 64
 
 
 def base58btc_encode(data: bytes) -> str:
@@ -65,9 +65,14 @@ def _b64url_encode(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
 
 
-def _b64url_decode(text: str) -> bytes:
-    padded = text + "=" * (-len(text) % 4)
-    return base64.urlsafe_b64decode(padded.encode("ascii"))
+def _decode_ed25519_signature(text: str) -> bytes:
+    unpadded = text.removesuffix("==")
+    padded = unpadded + "=" * (-len(unpadded) % 4)
+    raw = base64.b64decode(padded, altchars=b"-_", validate=True)
+    # Re-encoding enforces the URL-safe alphabet and zero pad bits.
+    if len(raw) != _ED25519_SIGNATURE_BYTES or _b64url_encode(raw) != unpadded:
+        raise ValueError("invalid Ed25519 signature encoding")
+    return raw
 
 
 def did_key_from_public_bytes(raw: bytes) -> str:
@@ -94,6 +99,9 @@ def public_bytes_from_did_key(did: str) -> bytes:
 class DidKeyEd25519Verifier:
     """Verify Ed25519 transition signatures whose actor is a ``did:key``.
 
+    Accepts canonical base64url for 64-byte signatures, either unpadded
+    as emitted by ``sign_transition`` or with exactly two trailing ``=`` characters.
+
     ``did:key`` is self-certifying: this proves only that the key encoded in
     ``actor_did`` signed the payload. Callers must separately check
     ``actor_did`` against their own set of authorized signers.
@@ -117,11 +125,11 @@ class DidKeyEd25519Verifier:
         if len(signature.value) > _MAX_SIGNATURE_LENGTH:
             return False
         try:
+            signature_bytes = _decode_ed25519_signature(signature.value)
             public_key = Ed25519PublicKey.from_public_bytes(
                 public_bytes_from_did_key(actor_did)
             )
-            signature_bytes = _b64url_decode(signature.value)
-        except (ValueError, binascii.Error):
+        except ValueError:
             return False
         try:
             public_key.verify(signature_bytes, payload)

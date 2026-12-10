@@ -139,6 +139,10 @@ stops a signature from being replayed onto another proposition or span. Stamp
 `content_iri` before signing: re-stamping a signed proposition to a different
 IRI is refused.
 
+`sign_transition` encodes the 64-byte Ed25519 signature as canonical unpadded
+base64url. `DidKeyEd25519Verifier` also accepts the same encoding with exactly
+two trailing `=` characters for compatibility with padded signatures.
+
 `did:key` is self-certifying: a verified signature proves only that the key
 named by `actor_did` signed. Consumers must check `actor_did` against their own
 set of authorized signers before trusting a promotion.
