@@ -116,7 +116,7 @@ REASON_REQUIRED_ACTIONS: frozenset[AxiomAction] = frozenset(
 
 
 class IllegalAxiomTransition(ValueError):
-    """The requested status change is not in the transition table."""
+    """A status change or history violates the axiom lifecycle rules."""
 
 
 class AxiomSignatureError(ValueError):
@@ -347,13 +347,21 @@ def verify_history(
     *,
     allow_legacy_migrate: bool = False,
 ) -> None:
-    """Re-verify every entry of ``proposition.axiom_history``.
+    """Validate the current history structure and re-verify its signatures.
+
+    Raises :class:`IllegalAxiomTransition` if the history or final status
+    violates the proposition's history rules.
 
     A ``migrate`` entry is an unsigned, pre-v4 status claim that nobody can
     verify. By default it raises :class:`AxiomSignatureError` ("unverified
     legacy status"); pass ``allow_legacy_migrate=True`` to skip such entries
     when the caller deliberately trusts its migrated v3 data.
     """
+
+    try:
+        proposition._validate_axiom_history()
+    except ValueError as exc:
+        raise IllegalAxiomTransition(str(exc)) from exc
 
     for transition in proposition.axiom_history:
         if transition.action is AxiomAction.MIGRATE:
