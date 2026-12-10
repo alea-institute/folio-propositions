@@ -197,8 +197,12 @@ def _migrate_v2_to_v3(data: dict[str, Any]) -> dict[str, Any]:
 def _migrate_v3_to_v4(data: dict[str, Any]) -> dict[str, Any]:
     """Add the signed-lifecycle history; content IRIs need a source URI."""
 
-    def migrate_proposition(proposition: dict[str, Any]) -> None:
+    def migrate_proposition(
+        proposition: dict[str, Any], history_field: str = "axiom_history"
+    ) -> None:
         history = proposition.get("axiom_history")
+        if history is not None and not isinstance(history, list):
+            raise ValueError(f"{history_field} must be a list")
         if not history:
             status = proposition.get("axiom_status", "proposition")
             if status is not None and status != "proposition":
@@ -217,18 +221,21 @@ def _migrate_v3_to_v4(data: dict[str, Any]) -> dict[str, Any]:
             else:
                 history = []
         else:
-            history = list(history)
             for index, entry in enumerate(history):
-                if isinstance(entry, dict) and "sequence" not in entry:
-                    entry["sequence"] = index
+                if not isinstance(entry, dict):
+                    # The migration API reports malformed stored fields as ValueError.
+                    raise ValueError(  # noqa: TRY004
+                        f"{history_field}[{index}] must be an object"
+                    )
+                entry.setdefault("sequence", index)
         proposition["axiom_history"] = history
         proposition["schema_version"] = 4
 
     propositions = data.get("propositions")
     if isinstance(propositions, list):
-        for proposition in propositions:
+        for index, proposition in enumerate(propositions):
             if isinstance(proposition, dict):
-                migrate_proposition(proposition)
+                migrate_proposition(proposition, f"propositions[{index}].axiom_history")
     else:
         migrate_proposition(data)
 
@@ -245,8 +252,9 @@ def migrate_record(
 ) -> dict[str, Any]:
     """Return a migrated copy of a stored interchange record.
 
-    Raise ``ValueError`` if a schema version is invalid or a taxonomy migration
-    encounters a ``proposition_type`` other than a string or null.
+    Raise ``ValueError`` for invalid schema versions, a historical
+    ``proposition_type`` other than a string or null, or v3 ``axiom_history``
+    other than a list of objects or null.
     """
 
     migrated = deepcopy(data)
