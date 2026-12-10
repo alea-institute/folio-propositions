@@ -63,7 +63,7 @@ def test_native_walkthrough_replays_unchanged_signed_entries(example):
     ]
     assert final.content_iri == content_iri(restored.source_uri, final.text)
     assert replayed == final
-    assert all(a is b for a, b in zip(replayed.axiom_history, final.axiom_history))
+    assert all(a is not b for a, b in zip(replayed.axiom_history, final.axiom_history))
 
 
 def test_migration_and_append_leave_inputs_unchanged(example, signer, policy):
