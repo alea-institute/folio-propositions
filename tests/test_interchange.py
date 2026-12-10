@@ -289,6 +289,55 @@ def test_stamp_content_iris_matches_identity_and_leaves_input_untouched():
     assert restored == stamped
 
 
+@pytest.mark.parametrize("edit_input", [False, True], ids=["stamped", "input"])
+def test_stamp_content_iris_detaches_nested_fields(edit_input):
+    record = PropositionDocumentRecord(
+        document_id="doc-editable",
+        source_uri=SOURCE_URI,
+        document_metadata={"sections": [{"labels": ["original"]}]},
+        generator={"tool": "example-extractor", "version": "1"},
+        propositions=[
+            spanned(
+                "p-1",
+                "First span",
+                citation_edges=[
+                    {"edge_type": "cites", "authority_individual_id": "example-1"}
+                ],
+            ),
+            spanned("p-2", "Second span", triple_ids=["triple-1"]),
+            spanned("p-empty", " \t", triple_ids=["triple-2"]),
+        ],
+    )
+    input_json = record.model_dump_json()
+
+    stamped = stamp_content_iris(record)
+    restamped = stamp_content_iris(stamped)
+
+    assert record.model_dump_json() == input_json
+    assert [prop.content_iri for prop in stamped.propositions] == [
+        content_iri(SOURCE_URI, "First span"),
+        content_iri(SOURCE_URI, "Second span"),
+        None,
+    ]
+    stamped_json = stamped.model_dump_json()
+    assert restamped.model_dump_json() == stamped_json
+
+    if edit_input:
+        edited, untouched, untouched_json = record, stamped, stamped_json
+    else:
+        edited, untouched, untouched_json = stamped, record, input_json
+
+    edited.document_metadata["sections"][0]["labels"].append("edited")
+    edited.generator.version = "2"
+    edited.propositions[0].citation_edges[0].authority_text = "Edited authority"
+    edited.propositions[1].asserter.name = "Edited party"
+    edited.propositions[1].triple_ids.append("triple-3")
+    edited.propositions[2].triple_ids.append("triple-4")
+
+    assert untouched.model_dump_json() == untouched_json
+    assert restamped.model_dump_json() == stamped_json
+
+
 def test_stamp_content_iris_requires_source_uri():
     record = PropositionDocumentRecord(
         document_id="doc", propositions=[spanned("p-1", "text")]
