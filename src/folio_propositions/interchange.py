@@ -54,7 +54,7 @@ class PropositionDocumentRecord(BaseModel):
 
 
 def stamp_content_iris(record: PropositionDocumentRecord) -> PropositionDocumentRecord:
-    """Return a copy with ``content_iri`` computed for every proposition with text.
+    """Return an independent copy with content IRIs stamped on propositions.
 
     Requires ``record.source_uri``; the input record is not modified.
     Propositions without text, or whose text is empty after normalization, are
@@ -70,10 +70,9 @@ def stamp_content_iris(record: PropositionDocumentRecord) -> PropositionDocument
     source_uri = record.source_uri
     if source_uri is None:
         raise ValueError("stamp_content_iris requires record.source_uri")
-    propositions = []
-    for proposition in record.propositions:
+    stamped = record.model_copy(deep=True)
+    for proposition in stamped.propositions:
         if proposition.text is None or not normalize_span(proposition.text):
-            propositions.append(proposition.model_copy())
             continue
         iri = content_iri(source_uri, proposition.text)
         signed = any(
@@ -89,8 +88,8 @@ def stamp_content_iris(record: PropositionDocumentRecord) -> PropositionDocument
                 f"proposition {proposition.id} has signed axiom transitions bound "
                 "to its existing content_iri; refusing to change it"
             )
-        propositions.append(proposition.model_copy(update={"content_iri": iri}))
-    return record.model_copy(update={"propositions": propositions})
+        proposition.content_iri = iri
+    return stamped
 
 
 MigrationStep = Callable[[dict[str, Any]], dict[str, Any]]
