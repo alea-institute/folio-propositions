@@ -732,10 +732,52 @@ def test_consecutive_registration_returns_and_dispatches_callback_once(monkeypat
 @pytest.fixture
 def migration_must_not_run(monkeypatch):
     def fail(_data):
-        pytest.fail("migration ran with an invalid version stamp")
+        pytest.fail("migration step was dispatched")
 
     for versions in MIGRATIONS:
         monkeypatch.setitem(MIGRATIONS, versions, fail)
+
+
+@pytest.mark.parametrize("propositions", [None, {}, "legacy", False, ({},)])
+def test_migration_rejects_non_list_propositions_before_dispatch(
+    propositions, migration_must_not_run
+):
+    stored = {"schema_version": 3, "propositions": propositions}
+
+    with pytest.raises(ValueError, match=r"^propositions must be a list$"):
+        migrate_record(stored)
+
+
+@pytest.mark.parametrize("entry", [None, "legacy", [], 1])
+def test_migration_rejects_non_object_proposition_before_dispatch(
+    entry, migration_must_not_run
+):
+    stored = {"schema_version": 3, "propositions": [{"schema_version": 3}, entry]}
+
+    with pytest.raises(ValueError, match=r"^propositions\[1\] must be an object$"):
+        migrate_record(stored)
+
+
+@pytest.mark.parametrize(
+    ("propositions", "message"),
+    [
+        ({}, r"propositions must be a list"),
+        ([None], r"propositions\[0\] must be an object"),
+    ],
+)
+def test_migration_rejects_malformed_propositions_at_current_version(
+    propositions, message
+):
+    stored = {**current_record(), "propositions": propositions}
+
+    with pytest.raises(ValueError, match=rf"^{message}$"):
+        migrate_record(stored, target_version=stored["schema_version"])
+
+
+def test_migration_preserves_empty_proposition_list():
+    stored = {"document_id": "empty-doc", "schema_version": 3, "propositions": []}
+
+    assert migrate_record(stored) == {**stored, "schema_version": 4}
 
 
 @pytest.mark.parametrize(

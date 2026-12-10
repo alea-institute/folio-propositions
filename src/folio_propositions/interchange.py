@@ -252,9 +252,10 @@ def migrate_record(
 ) -> dict[str, Any]:
     """Return a migrated copy of a stored interchange record.
 
-    Raise ``ValueError`` for invalid schema versions, a historical
-    ``proposition_type`` other than a string or null, or v3 ``axiom_history``
-    other than a list of objects or null.
+    Raise ``ValueError`` for invalid schema versions, a present ``propositions``
+    field other than a list of objects, a historical ``proposition_type``
+    other than a string or null, or v3 ``axiom_history`` other than a list of
+    objects or null.
     """
 
     migrated = deepcopy(data)
@@ -265,7 +266,7 @@ def migrate_record(
         raise ValueError("target_version must be an integer greater than zero")
     if target_version < current_version:
         raise ValueError("schema downgrades are not supported")
-    _check_proposition_versions(migrated, current_version)
+    _check_propositions(migrated, current_version)
     while current_version < target_version:
         next_version = current_version + 1
         try:
@@ -276,25 +277,28 @@ def migrate_record(
             ) from error
         migrated = step(migrated)
         current_version = next_version
-    _check_proposition_versions(migrated, target_version, require=True)
+    _check_propositions(migrated, target_version, require=True)
     return migrated
 
 
-def _check_proposition_versions(
+def _check_propositions(
     data: dict[str, Any], version: int, *, require: bool = False
 ) -> None:
-    """Require explicit nested stamps to be positive integers matching the record.
+    """Check collection shape and require explicit nested stamps to match the record.
 
     Before migrating, an absent proposition stamp is tolerated (each step
     writes one); after migrating, every nested proposition must carry it.
     """
 
-    propositions = data.get("propositions")
-    if not isinstance(propositions, list):
+    if "propositions" not in data:
         return
-    for proposition in propositions:
+    propositions = data["propositions"]
+    # The migration API reports malformed stored fields as ValueError.
+    if not isinstance(propositions, list):
+        raise ValueError("propositions must be a list")  # noqa: TRY004
+    for index, proposition in enumerate(propositions):
         if not isinstance(proposition, dict):
-            continue
+            raise ValueError(f"propositions[{index}] must be an object")  # noqa: TRY004
         if not require and "schema_version" not in proposition:
             continue
         stamp = proposition.get("schema_version")
