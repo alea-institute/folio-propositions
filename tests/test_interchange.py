@@ -382,19 +382,33 @@ def test_proposition_rejects_malformed_content_iri(bad_iri):
         spanned("p", "text", content_iri=bad_iri)
 
 
-def test_v3_to_v4_migration_adds_history_and_legacy_migrate_entry():
+@pytest.mark.parametrize(
+    "history_field",
+    [
+        pytest.param({}, id="absent"),
+        pytest.param({"axiom_history": None}, id="null"),
+        pytest.param({"axiom_history": []}, id="empty"),
+    ],
+)
+def test_v3_to_v4_migration_adds_history_and_legacy_migrate_entry(history_field):
     stored = {
         "document_id": "doc-v3",
         "schema_version": 3,
         "propositions": [
-            {**legacy_proposition("Legal Proposition", False), "schema_version": 3},
+            {
+                **legacy_proposition("Legal Proposition", False),
+                "schema_version": 3,
+                **history_field,
+            },
             {
                 **legacy_proposition("Judicial Legal Conclusion", False),
                 "schema_version": 3,
                 "axiom_status": "promoted",
+                **history_field,
             },
         ],
     }
+    original = deepcopy(stored)
 
     migrated = migrate_record(stored)
 
@@ -417,7 +431,7 @@ def test_v3_to_v4_migration_adds_history_and_legacy_migrate_entry():
     record = PropositionDocumentRecord.model_validate(migrated)
     assert record.propositions[1].axiom_status.value == "promoted"
     assert record.propositions[1].axiom_history[0].action.value == "migrate"
-    assert "axiom_history" not in stored["propositions"][0]
+    assert stored == original
     assert migrate_record(migrated) == migrated
 
 
@@ -534,6 +548,7 @@ def test_v3_to_v4_migration_with_null_axiom_status_invents_no_history():
 def test_v3_to_v4_migration_preserves_existing_history_and_numbers_it():
     existing = [
         {
+            "sequence": 0,
             "from_status": "proposition",
             "to_status": "promoted",
             "action": "migrate",
@@ -541,22 +556,96 @@ def test_v3_to_v4_migration_preserves_existing_history_and_numbers_it():
             "at": None,
             "reason": "already recorded",
             "signature": None,
-        }
+        },
+        {
+            "from_status": "promoted",
+            "to_status": "demoted",
+            "action": "demote",
+            "actor_did": "did:key:z6MkExample",
+            "at": "2026-10-09T00:00:00Z",
+            "reason": "follow-up review",
+            "signature": {
+                "algorithm": "ed25519",
+                "key_id": "did:key:z6MkExample#k",
+                "value": "AA",
+            },
+        },
     ]
     stored = {
         **legacy_proposition("Legal Proposition", False),
         "schema_version": 3,
-        "axiom_status": "promoted",
+        "axiom_status": "demoted",
         "axiom_history": existing,
     }
+    original = deepcopy(stored)
 
     migrated = migrate_record(stored)
 
-    assert migrated["axiom_history"] == [{**existing[0], "sequence": 0}]
-    assert "sequence" not in stored["axiom_history"][0]
+    assert migrated["axiom_history"] == [existing[0], {**existing[1], "sequence": 1}]
+    assert stored == original
     assert Proposition.model_validate(migrated).axiom_history[0].reason == (
         "already recorded"
     )
+    migrated["axiom_history"][1]["signature"]["value"] = "AQ"
+    assert stored == original
+
+
+@pytest.mark.parametrize(
+    "history",
+    [
+        pytest.param("", id="empty-string"),
+        pytest.param("legacy", id="string"),
+        pytest.param({}, id="empty-object"),
+        pytest.param({"reason": "legacy"}, id="object"),
+        pytest.param(False, id="boolean"),
+        pytest.param(0, id="zero"),
+        pytest.param(1, id="number"),
+        pytest.param(({},), id="tuple"),
+    ],
+)
+def test_v3_to_v4_migration_rejects_non_list_history(history):
+    stored = {"schema_version": 3, "axiom_history": history}
+    original = deepcopy(stored)
+
+    with pytest.raises(ValueError, match=r"^axiom_history must be a list$"):
+        migrate_record(stored)
+
+    assert stored == original
+
+
+@pytest.mark.parametrize("entry", [None, "legacy", [], 1])
+def test_v3_to_v4_migration_rejects_non_object_history_entry(entry):
+    stored = {"schema_version": 3, "axiom_history": [{"reason": "recorded"}, entry]}
+    original = deepcopy(stored)
+
+    with pytest.raises(ValueError, match=r"^axiom_history\[1\] must be an object$"):
+        migrate_record(stored)
+
+    assert stored == original
+
+
+@pytest.mark.parametrize(
+    ("history", "message"),
+    [
+        pytest.param({}, r"axiom_history must be a list", id="container"),
+        pytest.param([False], r"axiom_history\[0\] must be an object", id="entry"),
+    ],
+)
+def test_v3_to_v4_migration_reports_nested_history_without_mutating_input(history, message):
+    stored = {
+        "document_id": "doc-v3",
+        "schema_version": 3,
+        "propositions": [
+            {"axiom_history": [{"reason": "recorded"}]},
+            {"axiom_history": history},
+        ],
+    }
+    original = deepcopy(stored)
+
+    with pytest.raises(ValueError, match=rf"^propositions\[1\]\.{message}$"):
+        migrate_record(stored)
+
+    assert stored == original
 
 
 def current_record(version=4):
