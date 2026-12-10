@@ -346,6 +346,16 @@ def test_stamp_content_iris_requires_source_uri():
         stamp_content_iris(record)
 
 
+def test_stamp_content_iris_rejects_blank_source_uri():
+    record = PropositionDocumentRecord(
+        document_id="doc",
+        source_uri=" \t ",
+        propositions=[spanned("p-1", "text")],
+    )
+    with pytest.raises(ValueError, match="source_uri must be a non-empty string"):
+        stamp_content_iris(record)
+
+
 def test_record_rejects_content_iri_that_does_not_match_source_and_text():
     wrong = content_iri("https://example.com/other", "text")
     with pytest.raises(ValidationError, match="p-bad"):
