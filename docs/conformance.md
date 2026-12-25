@@ -93,6 +93,21 @@ its own error type. A `document_source_uri` vector's `expected` holds
   committed vector covers either. Until the recipe's owner pins one answer,
   avoid both shapes as a `source_uri`: write `file://server/share/a.pdf` or
   `file:///report.pdf`.
+- **Text in newly encoded scripts depends on the Unicode version.** NFC and
+  lowercasing use the interpreter's Unicode data, and each Python release ships
+  a newer version. A character that Unicode has not yet assigned passes through
+  unchanged, so the same input can mint different IRIs. Observed results:
+
+  | Input | Python 3.11 (Unicode 14.0) | 3.12 (15.0), 3.13 (15.1) | 3.14 (16.0) |
+  |---|---|---|---|
+  | Span U+11382 U+113C9 | unchanged | unchanged | U+11383 |
+  | Span U+0628 U+0301 U+10EFD | unchanged | U+0628 U+10EFD U+0301 | U+0628 U+10EFD U+0301 |
+  | Host containing U+1C89 | unchanged | unchanged | U+1C8A |
+
+  Characters assigned by Unicode 14.0 are safe, because Unicode guarantees that
+  their normalization never changes. No committed vector covers newer ones. When
+  a corpus uses such a script, mint every IRI with one Unicode version, in Python
+  or in a port, and check the version with `unicodedata.unidata_version`.
 - **Path quoting.** `quote(safe="/%:@")`: unreserved characters plus `/`, `%`,
   `:`, and `@` stay literal; existing escapes keep their case; new escapes use
   uppercase hex. Trailing slashes go unless the path is exactly `/`.
