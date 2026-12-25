@@ -17,8 +17,23 @@ validation:
 ```python
 from folio_propositions import PropositionDocumentRecord, migrate_record
 
+stored_record = {
+    "document_id": "opinion-1",
+    "schema_version": 2,
+    "propositions": [
+        {
+            "id": "p-1",
+            "schema_version": 2,
+            "proposition_type": "party proposition of law",
+            "asserter": {"role": "party"},
+            "validator": None,
+            "disposition": "unresolved",
+        }
+    ],
+}
 migrated = migrate_record(stored_record)
 record = PropositionDocumentRecord.model_validate(migrated)
+assert record.propositions[0].proposition_type == "Legal Proposition"
 ```
 
 `migrate_record` also supports bare proposition dictionaries. Historical
