@@ -780,6 +780,13 @@ def test_migration_preserves_empty_proposition_list():
     assert migrate_record(stored) == {**stored, "schema_version": 4}
 
 
+@pytest.mark.parametrize("stored", [None, [], [{"schema_version": 3}], "legacy", 3])
+def test_non_object_record_is_rejected_before_migration(stored, migration_must_not_run):
+    # json.loads returns any of these for a file that does not hold a record.
+    with pytest.raises(ValueError, match=r"^record must be an object$"):
+        migrate_record(stored)
+
+
 @pytest.mark.parametrize(
     "stored",
     [

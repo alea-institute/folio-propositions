@@ -252,12 +252,16 @@ def migrate_record(
 ) -> dict[str, Any]:
     """Return a migrated copy of a stored interchange record.
 
-    Raise ``ValueError`` for invalid schema versions, a present ``propositions``
+    Raise ``ValueError`` for a record other than an object, invalid schema
+    versions, a present ``propositions``
     field other than a list of objects, a historical ``proposition_type``
     other than a string or null, or v3 ``axiom_history`` other than a list of
     objects or null.
     """
 
+    # The migration API reports malformed stored fields as ValueError.
+    if not isinstance(data, dict):
+        raise ValueError("record must be an object")  # noqa: TRY004
     migrated = deepcopy(data)
     current_version = migrated.get("schema_version")
     if not _is_positive_schema_version(current_version):
