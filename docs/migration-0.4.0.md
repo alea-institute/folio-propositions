@@ -30,7 +30,9 @@ signed axiom lifecycle, so `axiom_status` changes carry an auditable history.
 - **`Proposition.axiom_history`** (defaults to `[]`). `axiom_status` must equal
   the last entry's `to_status`, or `proposition` when the history is empty;
   entries must chain from `proposition`; each entry's `sequence` must equal its
-  index; and consecutive signed entries must have strictly increasing `at`.
+  index; and consecutive signed entries must have strictly increasing `at`,
+  compared as UTC instants. Each `at` needs a timezone whose UTC offset is a
+  whole number of minutes, because JSON cannot store a finer one.
 - **Signed lifecycle** (`folio_propositions.lifecycle`). `AxiomTransition`,
   `AxiomAction`, `AXIOM_TRANSITIONS`, `apply_transition`, `verify_history`,
   `transition_signing_payload`, and the `TransitionVerifier` protocol.

@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import Enum
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, Protocol
@@ -129,6 +129,31 @@ class TransitionSignature(BaseModel):
     value: str
 
 
+def _utc_instant(at: datetime) -> datetime:
+    """Return ``at`` in UTC; raise ``ValueError`` unless it is a storable instant.
+
+    Convert before comparing: Python orders two datetimes that share one
+    ``tzinfo`` by wall clock and ignores ``fold``, which misorders entries
+    signed in the hour a clock change repeats. JSON writes offsets as
+    ``+HH:MM``, so an offset with seconds would reload as another instant and
+    break the signature.
+    """
+
+    offset = at.utcoffset()
+    if offset is None:
+        raise ValueError("transition timestamp must be timezone-aware")
+    if offset % timedelta(minutes=1):
+        raise ValueError(
+            "transition timestamp UTC offset must be a whole number of minutes"
+        )
+    try:
+        return at.astimezone(UTC)
+    except OverflowError as error:
+        raise ValueError(
+            "transition timestamp is outside the range representable in UTC"
+        ) from error
+
+
 def _check_legal(
     from_status: AxiomStatus,
     to_status: AxiomStatus,
@@ -165,8 +190,8 @@ class _TransitionBody(BaseModel):
     reason: str | None = None
 
     def _validate_body(self) -> None:
-        if self.at is not None and self.at.utcoffset() is None:
-            raise ValueError("transition timestamp must be timezone-aware")
+        if self.at is not None:
+            _utc_instant(self.at)
         if self.action is not AxiomAction.MIGRATE and (
             self.actor_did is None or self.at is None
         ):
@@ -206,7 +231,7 @@ class AxiomTransition(_TransitionBody):
 def _format_at(at: datetime | None) -> str | None:
     if at is None:
         return None
-    return at.astimezone(UTC).isoformat().replace("+00:00", "Z")
+    return _utc_instant(at).isoformat().replace("+00:00", "Z")
 
 
 def transition_signing_payload(
@@ -316,7 +341,11 @@ def apply_transition(
             f"index {expected_sequence} of proposition {proposition.id}"
         )
     last_at = _last_signed_at(proposition.axiom_history)
-    if last_at is not None and transition.at is not None and transition.at <= last_at:
+    if (
+        last_at is not None
+        and transition.at is not None
+        and _utc_instant(transition.at) <= _utc_instant(last_at)
+    ):
         raise IllegalAxiomTransition(
             "transition time must be strictly later than the last signed entry"
         )
