@@ -579,6 +579,24 @@ def test_did_key_round_trip_and_ed25519_prefix(signer):
         public_bytes_from_did_key("did:web:example.com")
 
 
+@pytest.mark.parametrize("edited", ["result", "input"])
+def test_applied_proposition_shares_no_nested_state_with_its_input(signer, edited):
+    value = proposition(
+        citation_edges=[{"edge_type": "cites", "authority_individual_id": "a-1"}],
+        triple_ids=["t-1"],
+    )
+    promoted = advance(value, AxiomStatus.PROMOTED, signer)
+    target, other = (promoted, value) if edited == "result" else (value, promoted)
+    before = other.model_dump()
+
+    target.asserter.name = "edited"
+    target.validator.name = "edited"
+    target.citation_edges[0].authority_text = "edited"
+    target.triple_ids.append("edited")
+
+    assert other.model_dump() == before
+
+
 def test_replaying_an_old_signed_demote_is_rejected(signer):
     value = reach(AxiomStatus.DEMOTED, signer)
     repromoted = advance(value, AxiomStatus.PROMOTED, signer)

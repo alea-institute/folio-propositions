@@ -282,7 +282,8 @@ def apply_transition(
 ) -> Proposition:
     """Return a new proposition with ``transition`` appended and applied.
 
-    Its history entries and signatures are independent copies of the inputs.
+    The result is an independent copy: it shares no nested state, including
+    history entries and signatures, with either input.
 
     Raises :class:`IllegalAxiomTransition` when the transition does not start
     from the proposition's current status, uses ``migrate``, is not in
@@ -321,15 +322,13 @@ def apply_transition(
             "transition time must be strictly later than the last signed entry"
         )
     _verify_entry(proposition.id, proposition.content_iri, transition, verifier)
-    return proposition.model_copy(
+    applied = proposition.model_copy(
         update={
-            "axiom_history": [
-                entry.model_copy(deep=True)
-                for entry in (*proposition.axiom_history, transition)
-            ],
+            "axiom_history": [*proposition.axiom_history, transition],
             "axiom_status": transition.to_status,
         }
     )
+    return applied.model_copy(deep=True)
 
 
 def _last_signed_at(history: list[AxiomTransition]) -> datetime | None:
