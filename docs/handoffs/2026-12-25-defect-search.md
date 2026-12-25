@@ -4,7 +4,7 @@
 
 Pull requests #24 to #28 merged, so the
 [weekly drain handoff](2026-12-25-weekly-drain.md) now describes finished work.
-Nine independent pull requests branch from `main` at `e00464e`. They merge in any
+Ten independent pull requests branch from `main` at `e00464e`. They merge in any
 order without conflicts:
 
 | Branch | Change |
@@ -18,6 +18,7 @@ order without conflicts:
 | `claude/defects-1225-migrate-entry-tests` | Test two `migrate` entry rules that no test covered. |
 | `claude/defects-1225-mapping-examples` | Correct the shard mapping page and test it. |
 | `claude/defects-1225-unicode-version` | Record how the Unicode version affects identities. |
+| `claude/defects-1225-generator-bytes` | Compare conformance files as bytes, and repair damaged ones. |
 
 ## Constraints
 
