@@ -548,14 +548,16 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     stale = []
     for path, text in outputs().items():
-        current = path.read_text(encoding="utf-8") if path.exists() else None
-        if current == text:
+        # Compare bytes: a damaged file may not decode, and reading text would
+        # hide changed line endings.
+        content = text.encode("utf-8")
+        if path.exists() and path.read_bytes() == content:
             continue
         if args.check:
             stale.append(path.relative_to(ROOT))
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding="utf-8")
+            path.write_bytes(content)
             print(f"wrote {path.relative_to(ROOT)}")
     if stale:
         for path in stale:

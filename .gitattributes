@@ -1,0 +1,2 @@
+# scripts/generate_conformance.py --check compares these files byte for byte.
+conformance/*.json text eol=lf

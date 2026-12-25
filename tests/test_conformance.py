@@ -75,6 +75,39 @@ def test_generator_check_mode_passes():
     assert generator.main(["--check"]) == 0
 
 
+@pytest.fixture
+def conformance_copy(tmp_path, monkeypatch):
+    """Point the generator at a scratch copy of the committed files."""
+
+    monkeypatch.setattr(generator, "ROOT", tmp_path)
+    for name in ("IDENTITY_VECTORS", "PROPOSITION_SCHEMA", "RECORD_SCHEMA"):
+        committed = getattr(generator, name)
+        copy = tmp_path / committed.name
+        copy.write_bytes(committed.read_bytes())
+        monkeypatch.setattr(generator, name, copy)
+    assert generator.main(["--check"]) == 0
+    return generator.IDENTITY_VECTORS
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        pytest.param(lambda data: data[:5000], id="truncated"),
+        pytest.param(lambda data: data[:5000] + b"\xff", id="not-utf-8"),
+        pytest.param(lambda data: data.replace(b"\n", b"\r\n"), id="crlf"),
+    ],
+)
+def test_generator_detects_and_repairs_a_damaged_file(conformance_copy, damage, capsys):
+    original = conformance_copy.read_bytes()
+    conformance_copy.write_bytes(damage(original))
+
+    assert generator.main(["--check"]) == 1
+    assert f"stale: {conformance_copy.name}" in capsys.readouterr().err
+
+    assert generator.main([]) == 0
+    assert conformance_copy.read_bytes() == original
+
+
 VECTORS = load(generator.IDENTITY_VECTORS)
 
 
