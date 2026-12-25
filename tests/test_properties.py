@@ -507,3 +507,26 @@ def test_migration_preserves_meaning(stored):
         assert [entry["to_status"] for entry in after["axiom_history"]] == (
             [] if status == "proposition" else [status]
         )
+
+
+@pytest.mark.parametrize("stale_flag", [False, True])
+@pytest.mark.parametrize(
+    ("version", "label"),
+    [
+        *((1, label) for label in MEANINGS[1] if label != "a type nobody registered"),
+        *((2, label) for label in V2_TYPES if label.endswith((" of law", " of fact"))),
+    ],
+)
+def test_migration_recomputes_a_stale_new_type_flag(version, label, stale_flag):
+    # Enumerated, because random draws rarely hit one label with a stale flag.
+    stored = {
+        "schema_version": version,
+        "proposition_type": label,
+        "is_new_type": stale_flag,
+    }
+
+    migrated = migrate_record(stored)
+
+    assert (migrated["proposition_type"], migrated["is_new_type"]) == MEANINGS[version][
+        label
+    ]
