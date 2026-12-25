@@ -26,7 +26,7 @@ On `origin/main` at `fecfdd4`, transition timestamps misbehave at three edges.
 ### Requirements
 
 - R1. Compare signed timestamps as UTC instants in both `apply_transition` and history validation.
-- R2. Reject, with `ValueError`, a timestamp whose offset is not a whole number of minutes or whose UTC value falls outside the supported range.
+- R2. Reject, with `ValueError`, a signed timestamp whose offset is not a whole number of minutes or whose UTC value falls outside the supported range.
 - R3. Preserve signing payload bytes, stored offsets, and every history that JSON can already express within the UTC range.
 
 ## Planning Contract

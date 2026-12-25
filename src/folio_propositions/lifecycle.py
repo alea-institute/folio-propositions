@@ -190,7 +190,11 @@ class _TransitionBody(BaseModel):
     reason: str | None = None
 
     def _validate_body(self) -> None:
-        if self.at is not None:
+        # A migrate entry's time is never ordered or signed, so it only has to
+        # be timezone-aware; stored records with an extreme one keep loading.
+        if self.at is not None and self.at.utcoffset() is None:
+            raise ValueError("transition timestamp must be timezone-aware")
+        if self.at is not None and self.action is not AxiomAction.MIGRATE:
             _utc_instant(self.at)
         if self.action is not AxiomAction.MIGRATE and (
             self.actor_did is None or self.at is None

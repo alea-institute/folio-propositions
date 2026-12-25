@@ -726,6 +726,31 @@ def test_timestamp_outside_the_utc_range_is_a_validation_error(signer, at):
         Proposition.model_validate(stored)
 
 
+@pytest.mark.parametrize(
+    "at", ["0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59-12:00"]
+)
+def test_unsigned_migrate_entry_keeps_loading_outside_the_utc_range(at):
+    stored = {
+        **proposition().model_dump(mode="json"),
+        "axiom_status": "promoted",
+        "axiom_history": [
+            {
+                "sequence": 0,
+                "from_status": "proposition",
+                "to_status": "promoted",
+                "action": "migrate",
+                "actor_did": None,
+                "at": at,
+            }
+        ],
+    }
+
+    loaded = Proposition.model_validate(stored)
+
+    assert Proposition.model_validate_json(loaded.model_dump_json()) == loaded
+    verify_history(loaded, VERIFIER, allow_legacy_migrate=True)
+
+
 def test_naive_timestamp_assigned_after_validation_is_an_illegal_history(signer):
     demoted = reach(AxiomStatus.DEMOTED, signer)
     demoted.axiom_history[1].at = datetime(2027, 1, 1)
