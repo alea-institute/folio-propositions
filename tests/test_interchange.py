@@ -729,6 +729,26 @@ def test_consecutive_registration_returns_and_dispatches_callback_once(monkeypat
     assert stored == before
 
 
+@pytest.mark.parametrize(
+    "step",
+    [
+        pytest.param(lambda data: data, id="unstamped"),
+        pytest.param(lambda data: {**data, "schema_version": 6}, id="wrong-stamp"),
+        pytest.param(lambda data: {**data, "schema_version": "5"}, id="string-stamp"),
+        pytest.param(lambda data: data.update(schema_version=5), id="returns-none"),
+    ],
+)
+def test_step_that_does_not_return_its_stamped_record_is_rejected(step, monkeypatch):
+    # A stale stamp would make the next migrate_record call run the step again.
+    monkeypatch.setitem(MIGRATIONS, (4, 5), step)
+
+    with pytest.raises(
+        ValueError,
+        match=r"^migration v4 to v5 must return a record with schema_version 5$",
+    ):
+        migrate_record({"schema_version": 4}, target_version=5)
+
+
 @pytest.fixture
 def migration_must_not_run(monkeypatch):
     def fail(_data):

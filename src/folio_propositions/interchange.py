@@ -256,6 +256,9 @@ def migrate_record(
     field other than a list of objects, a historical ``proposition_type``
     other than a string or null, or v3 ``axiom_history`` other than a list of
     objects or null.
+
+    Also raise ``ValueError`` when a registered step does not return the record
+    stamped with the version it migrates to.
     """
 
     migrated = deepcopy(data)
@@ -276,6 +279,12 @@ def migrate_record(
                 f"no migration registered for v{current_version} to v{next_version}"
             ) from error
         migrated = step(migrated)
+        stamp = migrated.get("schema_version") if isinstance(migrated, dict) else None
+        if not _is_positive_schema_version(stamp) or stamp != next_version:
+            raise ValueError(
+                f"migration v{current_version} to v{next_version} must return a "
+                f"record with schema_version {next_version}"
+            )
         current_version = next_version
     _check_propositions(migrated, target_version, require=True)
     return migrated
