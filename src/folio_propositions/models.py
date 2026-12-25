@@ -11,7 +11,7 @@ from types import MappingProxyType
 from pydantic import BaseModel, Field, model_validator
 
 from .identity import CONTENT_IRI_HEX_LEN, CONTENT_IRI_PREFIX
-from .lifecycle import AxiomAction, AxiomStatus, AxiomTransition
+from .lifecycle import AxiomAction, AxiomStatus, AxiomTransition, _utc_instant
 
 SCHEMA_VERSION = 4
 
@@ -229,16 +229,13 @@ class Proposition(BaseModel):
                     "only the first axiom_history entry may be a migrate entry"
                 )
             if entry.action is not AxiomAction.MIGRATE:
-                if (
-                    previous_at is not None
-                    and entry.at is not None
-                    and (entry.at <= previous_at)
-                ):
+                at = None if entry.at is None else _utc_instant(entry.at)
+                if previous_at is not None and at is not None and at <= previous_at:
                     raise ValueError(
                         f"axiom_history[{index}] is not strictly later than the "
                         "previous signed entry"
                     )
-                previous_at = entry.at
+                previous_at = at
             previous = entry.to_status
         if self.axiom_status != previous:
             raise ValueError(

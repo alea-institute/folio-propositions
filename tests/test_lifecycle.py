@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -34,6 +35,7 @@ from folio_propositions.signing import (
 AT = datetime(2026, 10, 9, 12, 0, tzinfo=UTC)
 VERIFIER = DidKeyEd25519Verifier()
 STATUSES = list(AxiomStatus)
+NEW_YORK = ZoneInfo("America/New_York")
 
 
 class Signer:
@@ -635,6 +637,126 @@ def test_apply_transition_refuses_non_increasing_time(signer):
     stale = signed(promoted, "promoted", "demoted", signer, at=AT)
     with pytest.raises(IllegalAxiomTransition, match="strictly later"):
         apply_transition(promoted, stale, VERIFIER)
+
+
+def test_repeated_wall_clock_hour_orders_entries_by_instant(signer):
+    # 01:30 EDT is 05:30Z; 01:10 EST, forty minutes later, is 06:10Z.
+    before = datetime(2026, 11, 1, 1, 30, tzinfo=NEW_YORK)
+    after = datetime(2026, 11, 1, 1, 10, tzinfo=NEW_YORK, fold=1)
+    value = proposition()
+    promoted = apply_transition(
+        value, signed(value, "proposition", "promoted", signer, at=before), VERIFIER
+    )
+    demoted = apply_transition(
+        promoted, signed(promoted, "promoted", "demoted", signer, at=after), VERIFIER
+    )
+
+    verify_history(demoted, VERIFIER)
+    reloaded = Proposition.model_validate_json(demoted.model_dump_json())
+    verify_history(reloaded, VERIFIER)
+
+
+def test_repeated_wall_clock_hour_cannot_hide_an_earlier_entry(signer):
+    # 01:50 EDT is 05:50Z, twenty minutes before 01:10 EST at 06:10Z.
+    first = datetime(2026, 11, 1, 1, 10, tzinfo=NEW_YORK, fold=1)
+    earlier = datetime(2026, 11, 1, 1, 50, tzinfo=NEW_YORK)
+    value = proposition()
+    promoted = apply_transition(
+        value, signed(value, "proposition", "promoted", signer, at=first), VERIFIER
+    )
+    stale = signed(promoted, "promoted", "demoted", signer, at=earlier)
+
+    with pytest.raises(IllegalAxiomTransition, match="strictly later"):
+        apply_transition(promoted, stale, VERIFIER)
+    with pytest.raises(ValidationError, match="strictly later"):
+        Proposition(
+            **{
+                **dict(promoted),
+                "axiom_status": "demoted",
+                "axiom_history": [*promoted.axiom_history, stale],
+            }
+        )
+
+
+@pytest.mark.parametrize(
+    "offset",
+    [
+        timedelta(hours=-4, minutes=-56, seconds=-2),
+        timedelta(hours=5, minutes=30, seconds=15),
+        timedelta(microseconds=1),
+    ],
+)
+def test_utc_offset_with_seconds_is_rejected_before_signing(signer, offset):
+    # JSON writes offsets as +HH:MM, so the seconds would vanish on save and
+    # the reloaded instant would no longer match its signature.
+    at = datetime(2026, 10, 9, 12, 0, tzinfo=timezone(offset))
+    with pytest.raises(ValidationError, match="whole number of minutes"):
+        draft("proposition", "promoted", signer=signer, at=at)
+
+
+@pytest.mark.parametrize(
+    "offset", [timedelta(0), timedelta(hours=5, minutes=45), timedelta(hours=-3.5)]
+)
+def test_whole_minute_utc_offsets_survive_a_json_round_trip(signer, offset):
+    at = datetime(2026, 10, 9, 12, 0, 1, 23, tzinfo=timezone(offset))
+    value = proposition()
+    promoted = apply_transition(
+        value, signed(value, "proposition", "promoted", signer, at=at), VERIFIER
+    )
+
+    reloaded = Proposition.model_validate_json(promoted.model_dump_json())
+
+    assert reloaded == promoted
+    verify_history(reloaded, VERIFIER)
+
+
+@pytest.mark.parametrize(
+    "at", ["0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59-12:00"]
+)
+def test_timestamp_outside_the_utc_range_is_a_validation_error(signer, at):
+    value = proposition()
+    entry = signed(value, "proposition", "promoted", signer).model_dump(mode="json")
+    stored = {
+        **value.model_dump(mode="json"),
+        "axiom_status": "promoted",
+        "axiom_history": [{**entry, "at": at}],
+    }
+
+    with pytest.raises(ValidationError, match="outside the range"):
+        Proposition.model_validate(stored)
+
+
+@pytest.mark.parametrize(
+    "at", ["0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59-12:00"]
+)
+def test_unsigned_migrate_entry_keeps_loading_outside_the_utc_range(at):
+    stored = {
+        **proposition().model_dump(mode="json"),
+        "axiom_status": "promoted",
+        "axiom_history": [
+            {
+                "sequence": 0,
+                "from_status": "proposition",
+                "to_status": "promoted",
+                "action": "migrate",
+                "actor_did": None,
+                "at": at,
+            }
+        ],
+    }
+
+    loaded = Proposition.model_validate(stored)
+
+    assert Proposition.model_validate_json(loaded.model_dump_json()) == loaded
+    verify_history(loaded, VERIFIER, allow_legacy_migrate=True)
+
+
+def test_naive_timestamp_assigned_after_validation_is_an_illegal_history(signer):
+    demoted = reach(AxiomStatus.DEMOTED, signer)
+    demoted.axiom_history[1].at = datetime(2027, 1, 1)
+
+    with pytest.raises(IllegalAxiomTransition, match="timezone-aware"):
+        verify_history(demoted, VERIFIER)
 
 
 def test_signed_lifecycle_requires_stamped_content_iri(signer):
