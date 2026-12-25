@@ -13,7 +13,7 @@
 - [Historical maintenance verification](plans/evidence/foli-3-verification.md) — source PR test, coverage, installed-wheel and CI evidence.
 - [Historical dependency and source audit](plans/evidence/foli-3-audit.md) — source PR audited resolutions, reviewed trust boundaries and limitations.
 - [Review disposition](review-disposition.md) — template for recording the folio-insights v2.0 packet decision (R18).
-- [Review disposition v2.0 (draft)](review-disposition-v2.0.md) — drafted record awaiting Damien's confirmation.
+- [Review disposition v2.0](review-disposition-v2.0.md) — folio-insights v2.0 packet decision, confirmed 2026-09-30.
 - [Cycle learnings](cycle-learnings-template.md) — template for evidence and taxonomy decisions from each gold annotation cycle (U6).
 - [Phase A exit record](exit-record-template.md) — template for the final taxonomy decision, risks, and Phase B gate (U6).
 
