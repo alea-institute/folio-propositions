@@ -71,18 +71,43 @@ existing signature still verifies.
 
 ## Signing a reject or override
 
+This example runs from the repository root with the signing extra installed. It
+borrows `DemoSigner`, an ephemeral in-memory key, from the
+[consumer example](../examples/migration_v4.py).
+
 ```python
+from datetime import UTC, datetime
+
+from examples.migration_v4 import DemoSigner, migrate_demo_record, v3_record
+from folio_propositions import (
+    AxiomStatus,
+    AxiomTransitionDraft,
+    DidKeyEd25519Verifier,
+    apply_transition,
+    sign_transition,
+)
+
+overseer = DemoSigner()
+plain = migrate_demo_record(v3_record()).propositions[0]
+proposition = apply_transition(
+    plain, overseer.transition(plain, AxiomStatus.PROMOTED), DidKeyEd25519Verifier()
+)
+
 draft = AxiomTransitionDraft(
     sequence=len(proposition.axiom_history),
     from_status="promoted",
     to_status="demoted",
     action="override",
-    actor_did=overseer_did,
+    actor_did=overseer.did,
     at=datetime.now(UTC),
     reason="Audit sample 12: the rule misreads subdivision 3",
 )
 transition = sign_transition(
-    proposition.id, proposition.content_iri, draft, private_key, key_id
+    proposition.id,
+    proposition.content_iri,
+    draft,
+    overseer.key,
+    f"{overseer.did}#key-1",
 )
 demoted = apply_transition(proposition, transition, DidKeyEd25519Verifier())
 ```

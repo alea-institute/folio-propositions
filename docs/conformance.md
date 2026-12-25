@@ -77,6 +77,22 @@ its own error type. A `document_source_uri` vector's `expected` holds
 - **`urllib.parse.urlsplit`.** It strips leading C0 controls and spaces and
   removes every tab, CR, and LF before splitting. Trailing spaces stay and
   percent-encode as `%20`.
+- **Two URI shapes depend on the Python patch release.** `urlunsplit` changed
+  inside released Python versions, so the frozen recipe mints a different IRI
+  for these source URIs depending on the interpreter. Observed results:
+
+  | Source URI | Normalized by | Result |
+  |---|---|---|
+  | `file:////server/share/a.pdf` | 3.11.18, 3.12.13, 3.13.18, 3.14.6 | `file:////server/share/a.pdf` |
+  | `file:////server/share/a.pdf` | 3.12.3 | `file://server/share/a.pdf` |
+  | `file:report.pdf` | 3.12.13, 3.13.18, 3.14.6 | `file:report.pdf` |
+  | `file:report.pdf` | 3.11.18, 3.12.3 | `file:///report.pdf` |
+
+  The first shape has no host and a path that starts with `//`; the second has
+  a scheme such as `file` or `https` but no `//` and no leading slash. No
+  committed vector covers either. Until the recipe's owner pins one answer,
+  avoid both shapes as a `source_uri`: write `file://server/share/a.pdf` or
+  `file:///report.pdf`.
 - **Path quoting.** `quote(safe="/%:@")`: unreserved characters plus `/`, `%`,
   `:`, and `@` stay literal; existing escapes keep their case; new escapes use
   uppercase hex. Trailing slashes go unless the path is exactly `/`.

@@ -47,6 +47,20 @@ signed axiom lifecycle, so `axiom_status` changes carry an auditable history.
 ```python
 from folio_propositions import PropositionDocumentRecord, migrate_record
 
+stored_record = {
+    "document_id": "opinion-1",
+    "schema_version": 3,
+    "propositions": [
+        {
+            "id": "p-1",
+            "schema_version": 3,
+            "proposition_type": "Legal Proposition",
+            "asserter": {"role": "party"},
+            "validator": None,
+            "disposition": "unresolved",
+        }
+    ],
+}
 migrated = migrate_record(stored_record)  # v1, v2 or v3 -> v4
 record = PropositionDocumentRecord.model_validate(migrated)
 ```
