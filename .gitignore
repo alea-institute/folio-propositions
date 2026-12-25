@@ -9,4 +9,5 @@ coverage.json
 .audit/
 dist/
 .codex-task/
+.hypothesis/
 
