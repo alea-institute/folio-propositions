@@ -356,6 +356,33 @@ def test_stamp_content_iris_rejects_blank_source_uri():
         stamp_content_iris(record)
 
 
+@pytest.mark.parametrize(
+    "source_uri", ["https://[example.com/doc", "https://ex\u2100mple.com/doc"]
+)
+def test_unusable_source_uri_error_names_the_field(source_uri):
+    message = r"source_uri cannot be normalized: "
+    record = PropositionDocumentRecord(
+        document_id="doc", source_uri=source_uri, propositions=[spanned("p-1", "text")]
+    )
+    with pytest.raises(ValueError, match=rf"^{message}"):
+        stamp_content_iris(record)
+
+    stamped = spanned("p-1", "text", content_iri=content_iri(SOURCE_URI, "text"))
+    with pytest.raises(ValidationError, match=message):
+        PropositionDocumentRecord(
+            document_id="doc", source_uri=source_uri, propositions=[stamped]
+        )
+
+
+def test_unencodable_text_is_not_blamed_on_the_source_uri():
+    record = PropositionDocumentRecord(
+        document_id="doc", source_uri=SOURCE_URI, propositions=[spanned("p-1", "\ud800")]
+    )
+    with pytest.raises(ValueError, match="surrogates not allowed") as raised:
+        stamp_content_iris(record)
+    assert "source_uri" not in str(raised.value)
+
+
 def test_record_rejects_content_iri_that_does_not_match_source_and_text():
     wrong = content_iri("https://example.com/other", "text")
     with pytest.raises(ValidationError, match="p-bad"):

@@ -8,9 +8,22 @@ from typing import Any, TypeGuard
 
 from pydantic import BaseModel, Field, model_validator
 
-from .identity import content_iri, normalize_span
+from .identity import content_iri, normalize_source_uri, normalize_span
 from .lifecycle import AxiomAction
 from .models import SCHEMA_VERSION, Proposition
+
+
+def _record_content_iri(source_uri: str, text: str) -> str:
+    """Return the content IRI, naming ``source_uri`` when it cannot be split.
+
+    ``urlsplit`` reports a malformed host without saying which value held it.
+    """
+
+    try:
+        normalize_source_uri(source_uri)
+    except ValueError as error:
+        raise ValueError(f"source_uri cannot be normalized: {error}") from error
+    return content_iri(source_uri, text)
 
 
 class GeneratorInfo(BaseModel):
@@ -44,7 +57,7 @@ class PropositionDocumentRecord(BaseModel):
                         f"proposition {proposition.id} has a content_iri but its "
                         "text is empty after normalization"
                     )
-                expected = content_iri(self.source_uri, proposition.text)
+                expected = _record_content_iri(self.source_uri, proposition.text)
                 if proposition.content_iri != expected:
                     raise ValueError(
                         f"proposition {proposition.id} content_iri does not match "
@@ -74,7 +87,7 @@ def stamp_content_iris(record: PropositionDocumentRecord) -> PropositionDocument
     for proposition in stamped.propositions:
         if proposition.text is None or not normalize_span(proposition.text):
             continue
-        iri = content_iri(source_uri, proposition.text)
+        iri = _record_content_iri(source_uri, proposition.text)
         signed = any(
             entry.action is not AxiomAction.MIGRATE
             for entry in proposition.axiom_history
