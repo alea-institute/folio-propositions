@@ -628,6 +628,26 @@ def test_replaying_an_old_signed_demote_is_rejected(signer):
         )
 
 
+def test_verification_error_locates_the_failing_history_entry(signer):
+    value = advance(reach(AxiomStatus.DEMOTED, signer), AxiomStatus.PROMOTED, signer)
+    value.axiom_history[1].reason = "edited"
+
+    with pytest.raises(AxiomSignatureError, match=r"p-1 at axiom_history\[1\]$"):
+        verify_history(value, VERIFIER)
+
+    value.axiom_history[1].signature = None
+    with pytest.raises(AxiomSignatureError, match=r"not signed.*axiom_history\[1\]$"):
+        verify_history(value, VERIFIER)
+
+
+def test_misplaced_migrate_entry_error_locates_the_entry(signer):
+    demoted = reach(AxiomStatus.DEMOTED, signer)
+    demoted.axiom_history[1].action = AxiomAction.MIGRATE
+
+    with pytest.raises(IllegalAxiomTransition, match=r"axiom_history\[1\] is not first"):
+        verify_history(demoted, VERIFIER)
+
+
 def test_signing_payload_binds_sequence(signer):
     iri = content_iri("https://example.com/doc", "span")
     first = draft("proposition", "promoted", signer=signer, sequence=0)

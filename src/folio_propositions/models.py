@@ -226,7 +226,8 @@ class Proposition(BaseModel):
                 )
             if entry.action is AxiomAction.MIGRATE and index != 0:
                 raise ValueError(
-                    "only the first axiom_history entry may be a migrate entry"
+                    "only the first axiom_history entry may be a migrate entry; "
+                    f"axiom_history[{index}] is not first"
                 )
             if entry.action is not AxiomAction.MIGRATE:
                 at = None if entry.at is None else _utc_instant(entry.at)
