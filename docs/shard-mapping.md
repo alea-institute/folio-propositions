@@ -25,7 +25,7 @@ record that value is checked against the record's `source_uri`.
   "id": "prop-simple-1",
   "schema_version": 4,
   "start_char": 120,
-  "end_char": 184,
+  "end_char": 180,
   "text": "The limitations period began when the judgment became final.",
   "proposition_type": "Legal Proposition",
   "is_new_type": false,
@@ -281,8 +281,9 @@ claiming that one opinion exercised every public surface.
 | `PropositionShape` | Dataclass fields `name`; `expected_roles`; `description` | `design-only` |
 | `SHAPES` | `litigation`; `disputatio`; `normative` (v0.5.0), each mapped to a `PropositionShape` | `design-only` (`litigation` only; `disputatio` and `normative` deferred) |
 | `Proposition` core | `id`; `start_char`; `end_char`; `text` | `annotation-tested (cycle 1: Palsgraf, AI-annotated, Damien-delegated)` |
-| `Proposition` assertion/adjudication | `proposition_type`; `is_new_type`; `ActorRef`; validator including first-class `null`; `Disposition` | `annotation-tested (cycle 1: Palsgraf, AI-annotated, Damien-delegated)` |
+| `Proposition` assertion/adjudication | `proposition_type`; `is_new_type`; `asserter`; `validator` including first-class `null`; `disposition` | `annotation-tested (cycle 1: Palsgraf, AI-annotated, Damien-delegated)` |
 | `Proposition.asserter` judicial-notice null case | first-class `null` asserter | `design-only` (no instance in Palsgraf) |
+| `Proposition.citation_edges` | typed links to authorities (`CitationEdge`) | `design-only` (only tool-attached edges exercised; hand-added edges deferred) |
 | `Proposition.triple_ids` | linked triple identifiers | `design-only` (not exercised in Palsgraf) |
 | `Proposition.shape` | registered ontology selector | `design-only` (`litigation` only; `disputatio` deferred) |
 | `Proposition.axiom_status` | axiom lifecycle state | `implemented (v0.4.0: signed transitions; annotation evidence pending)` |
