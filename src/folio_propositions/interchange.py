@@ -304,5 +304,6 @@ def _check_propositions(
         stamp = proposition.get("schema_version")
         if not _is_positive_schema_version(stamp) or stamp != version:
             raise ValueError(
-                "proposition schema_version must match the record schema_version"
+                f"propositions[{index}]: proposition schema_version must match "
+                "the record schema_version"
             )

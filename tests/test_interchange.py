@@ -834,6 +834,17 @@ def test_invalid_child_version_is_rejected_before_migration(
         migrate_record(stored)
 
 
+@pytest.mark.parametrize("stamp", [2, None, "3"])
+def test_child_version_error_locates_the_proposition(stamp):
+    child = legacy_proposition("Legal Proposition", False)
+    good = {**child, "schema_version": 3}
+    bad = {**child, "schema_version": stamp}
+    stored = {"schema_version": 3, "propositions": [good, bad, good]}
+
+    with pytest.raises(ValueError, match=r"^propositions\[1\]: proposition schema_v"):
+        migrate_record(stored)
+
+
 @pytest.mark.parametrize("version", [1, 2, 3])
 def test_historical_migration_fills_missing_child_version(version):
     child = legacy_proposition("Legal Proposition", False)

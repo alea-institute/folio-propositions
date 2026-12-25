@@ -261,8 +261,9 @@ def _verify_entry(
     transition: AxiomTransition,
     verifier: TransitionVerifier,
 ) -> None:
+    location = f"proposition {proposition_id} at axiom_history[{transition.sequence}]"
     if transition.signature is None or transition.actor_did is None:
-        raise AxiomSignatureError("transition is not signed")
+        raise AxiomSignatureError(f"transition is not signed for {location}")
     if content_iri is None:
         raise AxiomSignatureError(
             f"proposition {proposition_id} has no content_iri; a signed "
@@ -270,9 +271,7 @@ def _verify_entry(
         )
     payload = transition_signing_payload(proposition_id, content_iri, transition)
     if not verifier.verify(payload, transition.signature, transition.actor_did):
-        raise AxiomSignatureError(
-            f"signature does not verify for proposition {proposition_id}"
-        )
+        raise AxiomSignatureError(f"signature does not verify for {location}")
 
 
 def apply_transition(
