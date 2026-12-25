@@ -371,6 +371,34 @@ def test_migrate_entries_must_be_unsigned():
         )
 
 
+@pytest.mark.parametrize("status", list(AxiomStatus))
+def test_migrate_entry_must_change_the_status(status):
+    with pytest.raises(ValidationError, match="migrate entry must change the status"):
+        AxiomTransition(
+            sequence=0,
+            from_status=status,
+            to_status=status,
+            action="migrate",
+            actor_did=None,
+            at=None,
+        )
+
+
+def test_migrate_entry_time_must_be_timezone_aware():
+    entry = {
+        "sequence": 0,
+        "from_status": "proposition",
+        "to_status": "promoted",
+        "action": "migrate",
+        "actor_did": None,
+        "at": "2026-10-09T00:00:00",
+    }
+    with pytest.raises(ValidationError, match="must be timezone-aware"):
+        AxiomTransition(**entry)
+
+    assert AxiomTransition(**{**entry, "at": entry["at"] + "Z"}).at is not None
+
+
 def test_signed_transitions_require_actor_time_signature_and_aware_time():
     base = {
         "sequence": 0,
