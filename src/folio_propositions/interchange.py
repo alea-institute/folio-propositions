@@ -95,6 +95,20 @@ def stamp_content_iris(record: PropositionDocumentRecord) -> PropositionDocument
 MigrationStep = Callable[[dict[str, Any]], dict[str, Any]]
 MIGRATIONS: dict[tuple[int, int], MigrationStep] = {}
 
+
+def _is_same_step(first: MigrationStep, second: MigrationStep) -> bool:
+    """Return whether two steps are one definition, perhaps from a module reload."""
+
+    if first is second:
+        return True
+    name = getattr(first, "__qualname__", None)
+    return (
+        name is not None
+        and name == getattr(second, "__qualname__", None)
+        and first.__module__ == second.__module__
+    )
+
+
 _V2_WORKING_TAXONOMY = frozenset(
     {
         "party proposition of law",
@@ -118,6 +132,14 @@ def register_migration(version_from: int, version_to: int):
         raise ValueError("migration steps must advance exactly one version")
 
     def decorator(function: MigrationStep) -> MigrationStep:
+        # A reloaded module registers its own step again; anything else would
+        # silently change how every other caller migrates stored records.
+        registered = MIGRATIONS.get((version_from, version_to))
+        if registered is not None and not _is_same_step(registered, function):
+            raise ValueError(
+                f"a migration from v{version_from} to v{version_to} is already "
+                "registered"
+            )
         MIGRATIONS[(version_from, version_to)] = function
         return function
 

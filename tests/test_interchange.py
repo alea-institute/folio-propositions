@@ -704,6 +704,38 @@ def test_nonconsecutive_migration_registration_is_rejected():
         register_migration(4, 6)
 
 
+def test_duplicate_registration_cannot_replace_a_migration_step():
+    builtin = MIGRATIONS[(1, 2)]
+
+    def replacement(data):
+        return data
+
+    with pytest.raises(
+        ValueError, match=r"^a migration from v1 to v2 is already registered$"
+    ):
+        register_migration(1, 2)(replacement)
+
+    assert MIGRATIONS[(1, 2)] is builtin
+
+
+def test_reloaded_module_may_register_its_step_again(monkeypatch):
+    monkeypatch.setitem(MIGRATIONS, (4, 5), None)
+    del MIGRATIONS[(4, 5)]
+
+    def load():
+        def step(data):
+            return data
+
+        return step
+
+    first, second = load(), load()
+    register_migration(4, 5)(first)
+    register_migration(4, 5)(first)
+    register_migration(4, 5)(second)
+
+    assert MIGRATIONS[(4, 5)] is second
+
+
 def test_consecutive_registration_returns_and_dispatches_callback_once(monkeypatch):
     # Replace the registry for this test so the callback cannot leak to later tests.
     from folio_propositions import interchange
