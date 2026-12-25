@@ -111,7 +111,9 @@ _V2_WORKING_TAXONOMY = frozenset(
 )
 
 
-def register_migration(version_from: int, version_to: int):
+def register_migration(
+    version_from: int, version_to: int
+) -> Callable[[MigrationStep], MigrationStep]:
     """Register a single, consecutive schema migration step."""
 
     if version_to != version_from + 1:
