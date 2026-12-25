@@ -93,7 +93,7 @@ its own error type. A `document_source_uri` vector's `expected` holds
   committed vector covers either. Until the recipe's owner pins one answer,
   avoid both shapes as a `source_uri`: write `file://server/share/a.pdf` or
   `file:///report.pdf`.
-- **Text in newly encoded scripts depends on the Unicode version.** NFC and
+- **Some text depends on the Unicode version.** NFC and
   lowercasing use the interpreter's Unicode data, and each Python release ships
   a newer version. A character that Unicode has not yet assigned passes through
   unchanged, so the same input can mint different IRIs. Observed results:
@@ -102,12 +102,18 @@ its own error type. A `document_source_uri` vector's `expected` holds
   |---|---|---|---|
   | Span U+11382 U+113C9 | unchanged | unchanged | U+11383 |
   | Span U+0628 U+0301 U+10EFD | unchanged | U+0628 U+10EFD U+0301 | U+0628 U+10EFD U+0301 |
-  | Host containing U+1C89 | unchanged | unchanged | U+1C8A |
+  | Host U+1C89 | unchanged | unchanged | U+1C8A |
+  | Host U+0061 U+03A3 U+1171E U+0062 | U+0061 U+03C3 U+1171E U+0062 | U+0061 U+03C3 U+1171E U+0062 | U+0061 U+03C2 U+1171E U+0062 |
 
-  Characters assigned by Unicode 14.0 are safe, because Unicode guarantees that
-  their normalization never changes. No committed vector covers newer ones. When
-  a corpus uses such a script, mint every IRI with one Unicode version, in Python
-  or in a port, and check the version with `unicodedata.unidata_version`.
+  For characters that Unicode 14.0 already assigned, NFC is stable, because
+  Unicode guarantees that their normalization never changes. Lowercasing a host
+  has no such guarantee, as the last row shows. A capital sigma becomes final
+  `ς` or medial `σ` depending on the characters around it, and Unicode 16.0
+  reclassified U+1171E, which 14.0 already assigned. No committed vector covers
+  these cases. When a corpus uses a newly encoded script, or a host mixes a
+  capital sigma with such a character, mint every IRI with one Unicode version,
+  in Python or in a port, and check the version with
+  `unicodedata.unidata_version`.
 - **Path quoting.** `quote(safe="/%:@")`: unreserved characters plus `/`, `%`,
   `:`, and `@` stay literal; existing escapes keep their case; new escapes use
   uppercase hex. Trailing slashes go unless the path is exactly `/`.
