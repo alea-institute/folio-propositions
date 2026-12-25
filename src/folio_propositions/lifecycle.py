@@ -154,6 +154,16 @@ def _utc_instant(at: datetime) -> datetime:
         ) from error
 
 
+def _label(member: Enum) -> str:
+    """Return an enum value for a message.
+
+    Models do not validate assignment, so a caller who assigns the stored
+    spelling leaves a plain value here instead of an enum member.
+    """
+
+    return str(member.value if isinstance(member, Enum) else member)
+
+
 def _check_legal(
     from_status: AxiomStatus,
     to_status: AxiomStatus,
@@ -168,15 +178,15 @@ def _check_legal(
         return None
     allowed = AXIOM_TRANSITION_ACTIONS.get((from_status, to_status))
     if allowed is None:
-        return f"illegal axiom transition {from_status.value} -> {to_status.value}"
+        return f"illegal axiom transition {_label(from_status)} -> {_label(to_status)}"
     if action not in allowed:
         names = " or ".join(sorted(value.value for value in allowed))
         return (
-            f"transition {from_status.value} -> {to_status.value} requires action "
-            f"{names}, not {action.value}"
+            f"transition {_label(from_status)} -> {_label(to_status)} requires "
+            f"action {names}, not {_label(action)}"
         )
     if action in REASON_REQUIRED_ACTIONS and (reason is None or not reason.strip()):
-        return f"a {action.value} transition requires a non-blank reason"
+        return f"a {_label(action)} transition requires a non-blank reason"
     return None
 
 
@@ -327,8 +337,8 @@ def apply_transition(
         raise IllegalAxiomTransition("migrate transitions are reserved for migrations")
     if transition.from_status != proposition.axiom_status:
         raise IllegalAxiomTransition(
-            f"transition starts from {transition.from_status.value} but proposition "
-            f"{proposition.id} is {proposition.axiom_status.value}"
+            f"transition starts from {_label(transition.from_status)} but proposition "
+            f"{proposition.id} is {_label(proposition.axiom_status)}"
         )
     problem = _check_legal(
         transition.from_status,

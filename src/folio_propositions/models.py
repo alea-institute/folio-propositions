@@ -11,7 +11,7 @@ from types import MappingProxyType
 from pydantic import BaseModel, Field, model_validator
 
 from .identity import CONTENT_IRI_HEX_LEN, CONTENT_IRI_PREFIX
-from .lifecycle import AxiomAction, AxiomStatus, AxiomTransition, _utc_instant
+from .lifecycle import AxiomAction, AxiomStatus, AxiomTransition, _label, _utc_instant
 
 SCHEMA_VERSION = 4
 
@@ -221,8 +221,8 @@ class Proposition(BaseModel):
                 )
             if entry.from_status != previous:
                 raise ValueError(
-                    f"axiom_history[{index}] starts from {entry.from_status.value}, "
-                    f"expected {previous.value}"
+                    f"axiom_history[{index}] starts from {_label(entry.from_status)}, "
+                    f"expected {_label(previous)}"
                 )
             if entry.action is AxiomAction.MIGRATE and index != 0:
                 raise ValueError(
@@ -240,6 +240,6 @@ class Proposition(BaseModel):
             previous = entry.to_status
         if self.axiom_status != previous:
             raise ValueError(
-                f"axiom_status {self.axiom_status.value} does not match the "
-                f"axiom_history end state {previous.value}"
+                f"axiom_status {_label(self.axiom_status)} does not match the "
+                f"axiom_history end state {_label(previous)}"
             )

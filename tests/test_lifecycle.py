@@ -677,6 +677,53 @@ def test_apply_transition_refuses_non_increasing_time(signer):
         apply_transition(promoted, stale, VERIFIER)
 
 
+@pytest.mark.parametrize("status", ["promoted", "unheard-of", None])
+def test_verify_history_reports_a_plainly_assigned_status(status):
+    # Assignment skips validation, so the field holds the caller's raw value.
+    value = proposition()
+    value.axiom_status = status
+
+    with pytest.raises(
+        IllegalAxiomTransition, match=f"^axiom_status {status} does not match"
+    ):
+        verify_history(value, VERIFIER)
+
+
+def test_verify_history_reports_a_plainly_assigned_entry_status(signer):
+    value = advance(proposition(), AxiomStatus.PROMOTED, signer)
+    value.axiom_history[0].from_status = "demoted"
+
+    with pytest.raises(
+        IllegalAxiomTransition,
+        match=r"^axiom_history\[0\] starts from demoted, expected proposition$",
+    ):
+        verify_history(value, VERIFIER)
+
+
+def test_apply_transition_reports_a_plainly_assigned_status(signer):
+    value = proposition()
+    transition = signed(value, AxiomStatus.PROPOSITION, AxiomStatus.PROMOTED, signer)
+    value.axiom_status = "demoted"
+
+    with pytest.raises(
+        IllegalAxiomTransition,
+        match="transition starts from proposition but proposition p-1 is demoted",
+    ):
+        apply_transition(value, transition, VERIFIER)
+
+
+def test_apply_transition_reports_a_plainly_assigned_illegal_pair(signer):
+    value = proposition()
+    transition = signed(value, AxiomStatus.PROPOSITION, AxiomStatus.PROMOTED, signer)
+    transition.to_status = "proposition"
+
+    with pytest.raises(
+        IllegalAxiomTransition,
+        match="^illegal axiom transition proposition -> proposition$",
+    ):
+        apply_transition(value, transition, VERIFIER)
+
+
 def test_repeated_wall_clock_hour_orders_entries_by_instant(signer):
     # 01:30 EDT is 05:30Z; 01:10 EST, forty minutes later, is 06:10Z.
     before = datetime(2026, 11, 1, 1, 30, tzinfo=NEW_YORK)
